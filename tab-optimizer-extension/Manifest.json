@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Tab Optimizer",
+  "version": "1.0",
+  "description": "Tracks browser tabs",
+
+  "permissions": ["tabs"],
+
+  "background": {
+    "service_worker": "background.js"
+  }
+}
+
