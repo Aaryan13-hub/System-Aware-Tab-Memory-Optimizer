@@ -1,0 +1,10 @@
+{
+  "name": "com.tab.optimizer",
+  "description": "Tab Optimizer Native Host",
+  "path": "D:\\Programming\\C++\\System-Aware-Tab-Memory-Optimizer\\ram_monitor.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://elhbhfldkmenblambnlaicelpgcmfaen/"
+  ]
+  
+}

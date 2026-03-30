@@ -1,94 +1,97 @@
+// 🔷 Global Variables
+let port = null;
+let isMemoryHigh = false;
 let tabActivity = {};
 
-const INACTIVE_THRESHOLD = 30; // seconds
+const INACTIVE_THRESHOLD = 30;
 
-// Runs when extension installs
-chrome.runtime.onInstalled.addListener(() => {
-    console.log("Extension Installed");
-});
 
-// 🔥 1. Detect new tab created
-chrome.tabs.onCreated.addListener((tab) => {
-    console.log("New Tab Opened:", {
-        id: tab.id,
-        title: tab.title,
-        url: tab.url
-    });
-});
+// 🔷 Safe Native Messaging Connection
+function connectNative() {
+    try {
+        if (!chrome.runtime.connectNative) {
+            console.error("Native messaging not supported");
+            return;
+        }
 
-// 🔥 2. Detect tab closed
-chrome.tabs.onRemoved.addListener((tabId) => {
-    console.log("Tab Closed:", tabId);
-});
+        port = chrome.runtime.connectNative("com.tab.optimizer");
 
-// 🔥 3. Detect active tab change (IMPORTANT)
+        port.onMessage.addListener((msg) => {
+            console.log("RAM from C++:", msg);
+            isMemoryHigh = msg.usagePercent > 70;
+        });
+
+        port.onDisconnect.addListener(() => {
+            console.log("Disconnected from native host");
+            port = null;
+        });
+
+    } catch (e) {
+        console.error("Connection failed:", e);
+    }
+}
+
+
+// 🔥 Call after startup
+connectNative();
+
+
+// 🔷 Tab Tracking
 chrome.tabs.onActivated.addListener((activeInfo) => {
     chrome.tabs.get(activeInfo.tabId, (tab) => {
 
-        if (!tab.url || tab.url.startsWith("chrome://")) {
-            return;
-        }
-
-        let now = Date.now();
+        if (!tab || !tab.url || tab.url.startsWith("chrome://")) return;
 
         tabActivity[tab.id] = {
             title: tab.title,
             url: tab.url,
-            lastActive: now
+            lastActive: Date.now()
         };
-
-        console.log("Updated Active Tab:", tabActivity[tab.id]);
     });
 });
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     if (changeInfo.status === "complete") {
 
-        if (!tab.url || tab.url.startsWith("chrome://")) {
-            return;
-        }
-
-        let now = Date.now();
+        if (!tab || !tab.url || tab.url.startsWith("chrome://")) return;
 
         tabActivity[tab.id] = {
             title: tab.title,
             url: tab.url,
-            lastActive: now
+            lastActive: Date.now()
         };
-
-        console.log("Tab Loaded & Tracked:", tabActivity[tab.id]);
     }
 });
 
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+    delete tabActivity[tabId];
+});
+
+
+// 🔷 Optimization Loop
 setInterval(() => {
 
     let now = Date.now();
 
-    console.log("---- Optimizing Tabs ----");
+    console.log("Memory:", isMemoryHigh ? "HIGH" : "NORMAL");
+
+    if (!isMemoryHigh) return;
 
     for (let tabId in tabActivity) {
 
         let tab = tabActivity[tabId];
         let inactiveTime = (now - tab.lastActive) / 1000;
-        let isLowPriority = inactiveTime > INACTIVE_THRESHOLD;
 
-        let priority = inactiveTime > INACTIVE_THRESHOLD ? "LOW" : "HIGH";
+        let isLow = inactiveTime > INACTIVE_THRESHOLD;
 
-        console.log({
-            id: tabId,
-            title: tab.title,
-            inactiveTime: inactiveTime.toFixed(2) + " sec",
-            priority: priority
-        });
+        console.log(tab.title, "->", inactiveTime.toFixed(2), "sec");
 
-
-        if (isLowPriority) {
-
-            console.log(`Closing Tab: ${tab.title}`);
+        if (isLow) {
+            console.log("Closing:", tab.title);
 
             chrome.tabs.remove(parseInt(tabId));
-
             delete tabActivity[tabId];
         }
     }

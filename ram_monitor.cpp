@@ -2,6 +2,7 @@
 #include <iostream>
 #include <thread>
 #include <chrono>
+#include <string>
 
 using namespace std;
 
@@ -31,7 +32,6 @@ public:
     void sendMessage(string message) {
         int len = message.length();
 
-        // Send length (4 bytes)
         cout.write(reinterpret_cast<char*>(&len), 4);
 
         // Send JSON message
