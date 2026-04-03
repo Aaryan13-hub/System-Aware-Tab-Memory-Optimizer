@@ -69,6 +69,18 @@ chrome.tabs.onRemoved.addListener((tabId) => {
     delete tabActivity[tabId];
 });
 
+function calculateScore(tab, inactiveTime) {
+
+    // Recently used = high score
+    let recencyScore = Math.max(0, 50 - inactiveTime);
+
+    // Active vs inactive
+    let activityScore = inactiveTime > 30 ? 0 : 50;
+
+    // Final score
+    return recencyScore + activityScore;
+}
+
 
 // 🔷 Optimization Loop
 setInterval(() => {

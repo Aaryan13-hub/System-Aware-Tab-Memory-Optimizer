@@ -4,10 +4,16 @@
   "version": "1.0",
   "description": "Tracks browser tabs",
 
-  "permissions": ["tabs","nativeMessaging"],
+  "permissions": [
+    "tabs",
+    "nativeMessaging"
+  ],
+
+  "host_permissions": [
+    "<all_urls>"
+  ],
 
   "background": {
     "service_worker": "background.js"
   }
 }
-
