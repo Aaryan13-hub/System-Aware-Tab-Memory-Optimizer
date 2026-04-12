@@ -1,107 +1,182 @@
 #include <iostream>
-#include <thread>
-#include <chrono>
-#include <windows.h>
-#include "ProcessManager.hpp"
-#include "SystemMonitor.hpp"
-#include "ContextEngine.hpp"
-#include "TabController.hpp"
+#include <string>
+#include <vector>
+#include "Optional.hpp"
+#include "MemoryMonitor.hpp"
+#include "ProcessMonitor.hpp"
+#include "DecisionEngine.hpp"
+#include "ProcessController.hpp"
+#include "NativeMessenger.hpp"
+#include "Logger.hpp"
+#include "RestoreStack.hpp"
 
-void SetColor(int colorCode) {
-    SetConsoleTextAttribute(GetStdHandle(STD_OUTPUT_HANDLE), colorCode);
+constexpr double RAM_HIGH_THRESHOLD = 75.0;
+
+// Extract a string value from a simple JSON payload: "key":"value"
+static std::string ExtractStringValue(const std::string& json, const std::string& key) {
+    std::string search = "\"" + key + "\":\"";
+    size_t pos = json.find(search);
+    if (pos == std::string::npos) return "";
+    pos += search.size();
+    size_t end = json.find('"', pos);
+    if (end == std::string::npos) return "";
+    return json.substr(pos, end - pos);
+}
+
+// Extract a numeric (integer) value from JSON: "key":123
+static int ExtractIntValue(const std::string& json, const std::string& key) {
+    std::string search = "\"" + key + "\":";
+    size_t pos = json.find(search);
+    if (pos == std::string::npos) return -1;
+    pos += search.size();
+    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) ++pos;
+    size_t end = pos;
+    while (end < json.size() && (std::isdigit(static_cast<unsigned char>(json[end])) || json[end] == '-')) ++end;
+    if (end == pos) return -1;
+    return std::stoi(json.substr(pos, end - pos));
+}
+
+// Extract a boolean value from JSON: "key":true
+static bool ExtractBoolValue(const std::string& json, const std::string& key) {
+    std::string search = "\"" + key + "\":";
+    size_t pos = json.find(search);
+    if (pos == std::string::npos) return false;
+    pos += search.size();
+    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) ++pos;
+    if (pos < json.size() && json.compare(pos, 4, "true") == 0) return true;
+    return false;
+}
+
+// Parse tabs array from JSON payload into a vector of TabInfo
+static std::vector<TabInfo> ParseTabs(const std::string& json) {
+    std::vector<TabInfo> tabs;
+    size_t arrStart = json.find("\"tabs\":");
+    if (arrStart == std::string::npos) return tabs;
+    arrStart = json.find('[', arrStart);
+    if (arrStart == std::string::npos) return tabs;
+    size_t arrEnd = json.find(']', arrStart);
+    if (arrEnd == std::string::npos) return tabs;
+
+    size_t pos = arrStart + 1;
+    while (pos < arrEnd) {
+        size_t objStart = json.find('{', pos);
+        if (objStart == std::string::npos || objStart >= arrEnd) break;
+        size_t objEnd = json.find('}', objStart);
+        if (objEnd == std::string::npos || objEnd > arrEnd) break;
+
+        std::string obj = json.substr(objStart, objEnd - objStart + 1);
+
+        TabInfo tab;
+        tab.id    = ExtractIntValue(obj, "id");
+        tab.title = ExtractStringValue(obj, "title");
+        tab.url   = ExtractStringValue(obj, "url");
+        tab.active = ExtractBoolValue(obj, "active");
+        tab.pinned = ExtractBoolValue(obj, "pinned");
+
+        std::string lamsKey = "\"lastActiveMs\":";
+        size_t lamsPos = obj.find(lamsKey);
+        if (lamsPos != std::string::npos) {
+            lamsPos += lamsKey.size();
+            size_t lamsEnd = lamsPos;
+            while (lamsEnd < obj.size() && std::isdigit(static_cast<unsigned char>(obj[lamsEnd]))) ++lamsEnd;
+            if (lamsEnd > lamsPos)
+                tab.lastActiveMs = std::stoll(obj.substr(lamsPos, lamsEnd - lamsPos));
+        }
+
+        if (tab.id >= 0) tabs.push_back(tab);
+        pos = objEnd + 1;
+    }
+    return tabs;
+}
+
+static void HandleUserAction(const std::string& payload,
+                             RestoreStack<ProcessRestoreRecord>& procStack,
+                             Logger& logger,
+                             bool& optimizerEnabled) {
+    std::string action = ExtractStringValue(payload, "action");
+
+    if (action == "RESTORE_PROCESS") {
+        auto record = procStack.pop();
+        if (record.has_value()) {
+            ProcessController procCtrl;
+            procCtrl.RestoreProcess(record.value(), logger);
+        }
+    } else if (action == "TOGGLE_OPTIMIZER") {
+        optimizerEnabled = !optimizerEnabled;
+        logger.Log(LogLevel::INFO, "TOGGLE_OPTIMIZER", "optimizer",
+                   optimizerEnabled ? "enabled" : "disabled");
+    }
+    // RESTORE_TAB is handled by the extension (JavaScript side)
 }
 
 int main() {
-    SetColor(11); // Light Cyan
-    std::wcout << L"Starting Browser Tab Memory Optimizer (Pure C++)..." << std::endl;
-    SetColor(7);  // Default White
+    MemoryMonitor     memMonitor;
+    ProcessMonitor    procMonitor;
+    DecisionEngine    engine;
+    ProcessController procCtrl;
+    NativeMessenger   messenger;
+    Logger            logger("optimizer.log");
+    RestoreStack<ProcessRestoreRecord> procStack;
 
-    ProcessManager procManager;
-    SystemMonitor sysMonitor;
-    ContextEngine contextEngine;
-    TabController tabController;
+    bool optimizerEnabled = true;
 
-    if (!tabController.Initialize()) {
-        SetColor(12); // Red
-        std::wcout << L"Failed to initialize UI Automation/MSAA." << std::endl;
-        SetColor(7);
-        return 1;
-    }
+    procMonitor.SetWatchlist({
+        L"chrome.exe", L"Code.exe", L"explorer.exe", L"idea64.exe"
+    });
 
+    // Blocking main message loop
     while (true) {
-        WindowInfo activeWindow = sysMonitor.GetActiveWindow();
-        
-        SetColor(14); // Yellow
-        std::wcout << L"\n=========================================\n";
-        SetColor(10); // Light Green
-        std::wcout << L"[Context Focus] App: " << activeWindow.processName 
-                   << L" | Title: " << activeWindow.title << std::endl;
-        SetColor(7);
+        std::string payload = messenger.ReadMessage();
+        if (payload.empty()) break;  // EOF / error
 
-        std::wstring targetBrowser = L"chrome.exe";
-        std::vector<ProcessInfo> browsers = procManager.GetProcessesByName(targetBrowser);
-        
-        SIZE_T totalMemory = 0;
-        for (const auto& proc : browsers) {
-            totalMemory += proc.memoryUsageBytes;
+        bool isUserAction = (payload.find("\"type\":\"USER_ACTION\"") != std::string::npos);
+
+        if (isUserAction) {
+            HandleUserAction(payload, procStack, logger, optimizerEnabled);
+            continue;
         }
-        
-        SetColor(13); // Magenta
-        std::wcout << L"[Hardware] Chrome Memory Usage: " << (totalMemory / 1024 / 1024) << L" MB" << std::endl;
-        SetColor(7);
 
-        if (!browsers.empty()) {
-            HWND browserHwnd = nullptr;
-            for (const auto& proc : browsers) {
-                browserHwnd = sysMonitor.GetWindowForProcess(proc.processId);
-                if (browserHwnd) break; 
+        // TAB_SNAPSHOT: sample system state
+        double ramPercent = memMonitor.GetUsagePercent();
+        auto   processes  = procMonitor.SampleProcesses();
+
+        std::string action = "IDLE";
+        int         tabId  = -1;
+
+        if (optimizerEnabled && ramPercent > RAM_HIGH_THRESHOLD) {
+            // Terminate worst background process
+            auto scoredProcs = engine.ScoreProcesses(processes);
+            auto worstProc   = engine.SelectWorstProcess(scoredProcs);
+            if (worstProc.has_value()) {
+                procCtrl.TerminateProcess(worstProc->snapshot, logger);
             }
 
-            if (browserHwnd) {
-                std::vector<BrowserTab> tabs = tabController.GetOpenTabs(browserHwnd);
-                
-                SetColor(13); // Magenta
-                std::wcout << L"[Hardware] Total Chrome Memory: " << (totalMemory / 1024 / 1024) << L" MB";
-                if (tabs.size() > 0) {
-                    std::wcout << L" | Avg per Tab: " << (totalMemory / 1024 / 1024) / tabs.size() << L" MB";
-                }
-                std::wcout << std::endl;
-                SetColor(7);
-
-                std::wcout << L"Found " << tabs.size() << L" open tabs in foreground window." << std::endl;
-
-                for (const auto& tab : tabs) {
-                    int score = contextEngine.CalculateSurvivalScore(tab.title, activeWindow);
-                    std::wcout << L"  -> Tab: [" << tab.title << L"] | Score: " << score;
-                    if (score < 20) {
-                        SetColor(12); // Red for low priority
-                        std::wcout << L" (Low Priority - CLOSING TAB!)";
-                        SetColor(7);
-                        
-                        // Close the tab by simulating a middle mouse click on its coordinates
-                        tabController.CloseTab(tab);
-                        Sleep(500); // Give the UI a moment to respond
-                    } else if (score >= 60) {
-                        SetColor(10); // Green for high priority
-                        std::wcout << L" (High Priority Context Match!)";
-                        SetColor(7);
-                    }
-                    std::wcout << std::endl;
-                }
-            } else {
-                SetColor(13);
-                std::wcout << L"[Hardware] Total Chrome Memory: " << (totalMemory / 1024 / 1024) << L" MB" << std::endl;
-                SetColor(8); // Dark Gray
-                std::wcout << L"Browser is running in background, no main window visible." << std::endl;
-                SetColor(7);
+            // Request extension to close worst tab
+            auto tabs       = ParseTabs(payload);
+            auto scoredTabs = engine.ScoreTabs(tabs);
+            auto worstTab   = engine.SelectWorstTab(scoredTabs);
+            if (worstTab.has_value()) {
+                action = "CLOSE_TAB";
+                tabId  = worstTab->tab.id;
             }
+        }
+
+        // Build response JSON
+        std::string response;
+        if (action == "CLOSE_TAB") {
+            response = "{\"type\":\"DECISION\","
+                       "\"action\":\"CLOSE_TAB\","
+                       "\"tabId\":" + std::to_string(tabId) + ","
+                       "\"ramPercent\":" + std::to_string(ramPercent) + ","
+                       "\"closedProcessesCount\":" + std::to_string(procStack.size()) + "}";
         } else {
-            SetColor(8);
-            std::wcout << L"Chrome is not currently running." << std::endl;
-            SetColor(7);
+            response = "{\"type\":\"DECISION\","
+                       "\"action\":\"IDLE\","
+                       "\"ramPercent\":" + std::to_string(ramPercent) + ","
+                       "\"closedProcessesCount\":" + std::to_string(procStack.size()) + "}";
         }
 
-        Sleep(5000);
+        messenger.WriteMessage(response);
     }
 
     return 0;
