@@ -10,7 +10,8 @@ static std::string wstringToString(const std::wstring& ws) {
 }
 
 const std::vector<std::wstring> ProcessController::PROTECTED_PROCESSES = {
-    L"explorer.exe", L"lsass.exe", L"csrss.exe", L"winlogon.exe", L"svchost.exe"
+    L"explorer.exe", L"lsass.exe", L"csrss.exe", L"winlogon.exe", L"svchost.exe",
+    L"dwm.exe", L"taskmgr.exe", L"sihost.exe", L"fontdrvhost.exe", L"optimizer.exe"
 };
 
 std::wstring ProcessController::GetExecutablePath(DWORD pid) const {

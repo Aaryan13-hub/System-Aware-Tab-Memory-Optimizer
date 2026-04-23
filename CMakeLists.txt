@@ -16,4 +16,4 @@ add_executable(optimizer
     src/NativeMessenger.cpp
 )
 
-target_link_libraries(optimizer psapi User32 Shell32)
+target_link_libraries(optimizer psapi User32 Shell32 ole32 oleaut32 oleacc uuid)

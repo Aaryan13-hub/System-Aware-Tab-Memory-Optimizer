@@ -1,9 +1,0 @@
-{
-  "name": "com.optimizer.native",
-  "description": "Tab Optimizer Native Host",
-  "path": "D:\\Programming\\C++\\System-Aware-Tab-Memory-Optimizer\\optimizer.exe",
-  "type": "stdio",
-  "allowed_origins": [
-    "chrome-extension://elhbhfldkmenblambnlaicelpgcmfaen/"
-  ]
-}

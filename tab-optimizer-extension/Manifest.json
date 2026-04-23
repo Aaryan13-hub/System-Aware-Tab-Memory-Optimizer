@@ -2,22 +2,21 @@
   "manifest_version": 3,
   "name": "Tab Optimizer",
   "version": "1.0",
-  "description": "Tracks browser tabs",
-
+  "description": "Tracks browser tabs and communicates with the System Optimizer daemon",
   "permissions": [
     "tabs",
-    "nativeMessaging",
-    "storage"
+    "storage",
+    "notifications",
+    "alarms",
+    "scripting"
   ],
-
   "host_permissions": [
+    "http://localhost:*/*",
     "<all_urls>"
   ],
-
   "background": {
     "service_worker": "background.js"
   },
-
   "action": {
     "default_popup": "popup.html",
     "default_title": "Tab Optimizer"
