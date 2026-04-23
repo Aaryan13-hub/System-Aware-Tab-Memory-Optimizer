@@ -1,0 +1,6 @@
+# User-defined whitelist for System-Aware Tab & Process Memory Optimizer
+# Add one process name per line (e.g., code.exe, obs64.exe)
+# These processes will NEVER be proposed for termination.
+code.exe
+obs64.exe
+

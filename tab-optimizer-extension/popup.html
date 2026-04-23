@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tab Optimizer</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      width: 300px;
+      background: #1e1e2e;
+      color: #cdd6f4;
+      font-family: system-ui, sans-serif;
+      font-size: 13px;
+      padding: 14px;
+    }
+
+    h2 {
+      font-size: 14px;
+      font-weight: 600;
+      color: #cba6f7;
+      margin-bottom: 12px;
+      letter-spacing: 0.5px;
+    }
+
+    .section {
+      margin-bottom: 14px;
+    }
+
+    .section label {
+      display: block;
+      color: #a6adc8;
+      margin-bottom: 5px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .ram-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    progress#ram-bar {
+      flex: 1;
+      height: 10px;
+      border-radius: 5px;
+      overflow: hidden;
+      appearance: none;
+      background: #313244;
+      border: none;
+    }
+
+    progress#ram-bar::-webkit-progress-bar {
+      background: #313244;
+      border-radius: 5px;
+    }
+
+    progress#ram-bar::-webkit-progress-value {
+      background: #cba6f7;
+      border-radius: 5px;
+      transition: width 0.3s ease;
+    }
+
+    #ram-label {
+      min-width: 38px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: #cba6f7;
+      font-weight: 600;
+    }
+
+    .stats-row {
+      display: flex;
+      gap: 16px;
+    }
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-item span.value {
+      font-size: 20px;
+      font-weight: 700;
+      color: #89dceb;
+    }
+
+    .stat-item span.label {
+      font-size: 11px;
+      color: #6c7086;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    button {
+      width: 100%;
+      padding: 7px 10px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      transition: background 0.15s ease;
+    }
+
+    #btn-restore-tab {
+      background: #313244;
+      color: #cdd6f4;
+    }
+
+    #btn-restore-tab:hover {
+      background: #45475a;
+    }
+
+    #btn-restore-proc {
+      background: #313244;
+      color: #cdd6f4;
+    }
+
+    #btn-restore-proc:hover {
+      background: #45475a;
+    }
+
+    #btn-toggle {
+      background: #f38ba8;
+      color: #1e1e2e;
+      font-weight: 600;
+    }
+
+    #btn-toggle:hover {
+      background: #eba0ac;
+    }
+
+    #btn-toggle.enabled {
+      background: #a6e3a1;
+      color: #1e1e2e;
+    }
+
+    #btn-toggle.enabled:hover {
+      background: #94e2d5;
+    }
+
+    hr {
+      border: none;
+      border-top: 1px solid #313244;
+      margin: 10px 0;
+    }
+  </style>
+</head>
+<body>
+  <h2>Tab Optimizer</h2>
+
+  <div class="section">
+    <label>RAM Usage</label>
+    <div class="ram-row">
+      <progress id="ram-bar" max="100" value="0"></progress>
+      <span id="ram-label">0%</span>
+    </div>
+  </div>
+
+  <hr />
+
+  <div class="section">
+    <label>Stats</label>
+    <div class="stats-row">
+      <div class="stat-item">
+        <span class="value" id="closed-tabs">0</span>
+        <span class="label">Tabs Closed</span>
+      </div>
+      <div class="stat-item">
+        <span class="value" id="closed-procs">0</span>
+        <span class="label">Procs Closed</span>
+      </div>
+    </div>
+  </div>
+
+  <hr />
+
+  <div class="actions">
+    <button id="btn-restore-tab">Restore Last Tab</button>
+    <button id="btn-restore-proc">Restore Last Process</button>
+    <button id="btn-toggle">Disable Optimizer</button>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
